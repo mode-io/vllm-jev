@@ -337,9 +337,7 @@ def make_full_fixture(tmp_path, monkeypatch, *, hidden=3):
     return source, output, tensors
 
 
-def test_full_export_prefixes_bare_keys_without_changing_values(
-    tmp_path, monkeypatch
-):
+def test_full_export_prefixes_bare_keys_without_changing_values(tmp_path, monkeypatch):
     source, output, tensors = make_full_fixture(tmp_path, monkeypatch)
     manifest = dx.export_kev_full(source, output, "jaredpalmer/kev-27b", "main1")
 
@@ -430,9 +428,7 @@ def _stub_hub(monkeypatch, native_models, source, files, sha):
     return calls
 
 
-def test_kev_27b_main_dispatches_to_full_export_without_a_base(
-    tmp_path, monkeypatch
-):
+def test_kev_27b_main_dispatches_to_full_export_without_a_base(tmp_path, monkeypatch):
     from fnmatch import fnmatch
 
     from vllm_jev import native_models
@@ -578,3 +574,30 @@ def test_composite_rejects_invalid_alpha(tmp_path, monkeypatch, alpha):
     path.write_text(json.dumps(config))
     with pytest.raises(ValueError, match="scale"):
         dx.export_kev(base, source, output, "test/kev", "rev")
+
+
+def test_offline_kev_cli(tmp_path, monkeypatch):
+    from vllm_jev import cli
+
+    base, source, output, *_ = make_composite_fixture(tmp_path, monkeypatch)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "vllm-jev",
+            "export-kev",
+            "--adapter",
+            str(source),
+            "--base",
+            str(base),
+            "--output",
+            str(output),
+            "--model-id",
+            "jaredpalmer/kev-4b",
+        ],
+    )
+    cli.main()
+    assert dx.verify_decision(output, full=True)["protocol"] == "kev_pointer_v1"
+    with pytest.raises(SystemExit):
+        cli.main()

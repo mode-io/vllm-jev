@@ -35,6 +35,13 @@ def main() -> None:
         )
     parser = argparse.ArgumentParser(prog="vllm-jev", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
+    export = commands.add_parser(
+        "export-kev", help="Prepare a Kev LoRA checkpoint from local files."
+    )
+    export.add_argument("--adapter", required=True, type=Path)
+    export.add_argument("--base", required=True, type=Path)
+    export.add_argument("--output", required=True, type=Path)
+    export.add_argument("--model-id", required=True, help="Original Kev repository ID")
     serve = commands.add_parser(
         "serve",
         allow_abbrev=False,
@@ -122,6 +129,39 @@ def main() -> None:
             help="CPU threads for Windows serving (default: up to 4).",
         )
     args, extra = parser.parse_known_args(arguments)
+    if args.command == "export-kev":
+        import tempfile
+
+        from .decision_export import export_kev
+
+        if extra:
+            parser.error(f"unrecognized arguments: {' '.join(extra)}")
+        if not args.adapter.is_dir() or not args.base.is_dir():
+            parser.error("--adapter and --base must be existing local directories")
+        output = args.output.resolve()
+        if output.exists() or any(
+            output.is_relative_to(p.resolve()) for p in (args.adapter, args.base)
+        ):
+            parser.error(
+                "--output must be a new directory outside the input directories"
+            )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+                prepared = Path(temporary) / "checkpoint"
+                export_kev(
+                    args.base.resolve(),
+                    args.adapter.resolve(),
+                    prepared,
+                    args.model_id,
+                    "local",
+                )
+                prepared.rename(output)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        print("JEV_CHECKPOINT_READY", output)
+        return
+
     from .radixflow.launch import selected_policy
 
     try:
@@ -284,6 +324,14 @@ def main() -> None:
     if checkpoint.is_dir():
         checkpoint = checkpoint.resolve()
         decision_manifest = checkpoint / "decision_manifest.json"
+        if (
+            not decision_manifest.exists()
+            and (checkpoint / "adapter_config.json").is_file()
+            and (checkpoint / "head.pt").is_file()
+        ):
+            parser.error(
+                "This directory contains a raw adapter. For Kev, run vllm-jev export-kev --adapter ADAPTER_DIR --base BASE_DIR --output NEW_DIR --model-id KEV_REPO_ID, then serve NEW_DIR."
+            )
         if (
             sys.platform != "linux"
             and decision_manifest.is_file()
