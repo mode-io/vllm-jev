@@ -29,6 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+eval = ["pyarrow>=15"]
 # Use separate environments. The Windows profiles have incompatible exact pins.
 # The base ranges let each exact profile resolve without overriding metadata.
 windows-legacy = [

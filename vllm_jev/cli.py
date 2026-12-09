@@ -1,5 +1,7 @@
 """Prepare a Jev checkpoint and select the platform's serving backend."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -8,52 +10,7 @@ import sys
 from pathlib import Path
 
 
-def main() -> None:
-    if len(sys.argv) > 1 and sys.argv[1] == "doctor":
-        from .doctor import main as doctor_main
-
-        doctor_main(sys.argv[2:])
-        return
-    if (
-        sys.platform not in ("darwin", "win32")
-        and len(sys.argv) > 1
-        and sys.argv[1] == "serve"
-        and any(value.startswith("--help=") for value in sys.argv[2:])
-    ):
-        # Extended vLLM help must not see this plugin's device-selection flag.
-        forwarded = []
-        arguments = iter(sys.argv[1:])
-        for value in arguments:
-            if value == "--backend":
-                next(arguments, None)
-            elif not value.startswith("--backend="):
-                forwarded.append(value)
-        os.execvpe(
-            sys.executable,
-            [sys.executable, "-m", "vllm.entrypoints.cli.main", *forwarded],
-            os.environ.copy(),
-        )
-    parser = argparse.ArgumentParser(prog="vllm-jev", allow_abbrev=False)
-    commands = parser.add_subparsers(dest="command", required=True)
-    export = commands.add_parser(
-        "export-kev", help="Prepare a Kev LoRA checkpoint from local files."
-    )
-    export.add_argument("--adapter", required=True, type=Path)
-    export.add_argument("--base", required=True, type=Path)
-    export.add_argument("--output", required=True, type=Path)
-    export.add_argument("--model-id", required=True, help="Original Kev repository ID")
-    serve = commands.add_parser(
-        "serve",
-        allow_abbrev=False,
-        help="Download, prepare, and serve a Jev model.",
-        epilog=(
-            "Apple Silicon serving uses MLX or PyTorch MPS."
-            if sys.platform == "darwin"
-            else "Windows CPU serving supports pinned Laya, Tiny-Jev 0.6B/1.7B, OpenJev-0.6B, Open-Jev-2B, Decider-0.8B/2B and 4B Q4_K_M, JevK5-2B/Lite and 4B/9B Q5_K_M, Kev-0.8B/0.6B, This-That 1.0/1.1/1.2, Mica-v0.1-4B Q5_K_M, Decision-0.8B Q8_0/4B Q4_K_M, Bruv1-0.8B, and RSI v1.0-0.8B. Use the model's documented isolated Windows dependency profile and GGUF CPU runtime."
-            if sys.platform == "win32"
-            else "Additional arguments are forwarded to vllm serve."
-        ),
-    )
+def _add_serve_arguments(serve: argparse.ArgumentParser) -> None:
     serve.add_argument(
         "--backend",
         choices=("auto", "cuda", "ascend", "cpu")
@@ -114,13 +71,9 @@ def main() -> None:
     from .radixflow.launch import arguments as radixflow_arguments
 
     radixflow_arguments(serve)
-    arguments = sys.argv[1:]
     if sys.platform in ("darwin", "win32"):
         serve.add_argument("--host", default="127.0.0.1")
         serve.add_argument("--port", type=int, default=8795)
-        arguments = [
-            "--help" if value.startswith("--help=") else value for value in arguments
-        ]
     if sys.platform == "win32":
         serve.add_argument(
             "--cpu-threads",
@@ -128,7 +81,70 @@ def main() -> None:
             default=min(4, os.cpu_count() or 1),
             help="CPU threads for Windows serving (default: up to 4).",
         )
+
+
+def main() -> None:
+    if sys.argv[1:2] == ["eval"]:
+        from .eval.cli import main as eval_main
+
+        raise SystemExit(eval_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "doctor":
+        from .doctor import main as doctor_main
+
+        doctor_main(sys.argv[2:])
+        return
+    if (
+        sys.platform not in ("darwin", "win32")
+        and len(sys.argv) > 1
+        and sys.argv[1] == "serve"
+        and any(value.startswith("--help=") for value in sys.argv[2:])
+    ):
+        # Extended vLLM help must not see this plugin's device-selection flag.
+        forwarded = []
+        arguments = iter(sys.argv[1:])
+        for value in arguments:
+            if value == "--backend":
+                next(arguments, None)
+            elif not value.startswith("--backend="):
+                forwarded.append(value)
+        os.execvpe(
+            sys.executable,
+            [sys.executable, "-m", "vllm.entrypoints.cli.main", *forwarded],
+            os.environ.copy(),
+        )
+    parser = argparse.ArgumentParser(prog="vllm-jev", allow_abbrev=False)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="Inspect the serving environment.")
+    commands.add_parser("eval", help="Evaluate System One predictions.")
+    export = commands.add_parser(
+        "export-kev", help="Prepare a Kev LoRA checkpoint from local files."
+    )
+    export.add_argument("--adapter", required=True, type=Path)
+    export.add_argument("--base", required=True, type=Path)
+    export.add_argument("--output", required=True, type=Path)
+    export.add_argument("--model-id", required=True, help="Original Kev repository ID")
+    serve = commands.add_parser(
+        "serve",
+        allow_abbrev=False,
+        help="Download, prepare, and serve a Jev model.",
+        epilog=(
+            "Apple Silicon serving uses MLX or PyTorch MPS."
+            if sys.platform == "darwin"
+            else "Windows CPU serving supports pinned Laya, Tiny-Jev 0.6B/1.7B, OpenJev-0.6B, Open-Jev-2B, Decider-0.8B/2B and 4B Q4_K_M, JevK5-2B/Lite and 4B/9B Q5_K_M, Kev-0.8B/0.6B, This-That 1.0/1.1/1.2, Mica-v0.1-4B Q5_K_M, Decision-0.8B Q8_0/4B Q4_K_M, Bruv1-0.8B, and RSI v1.0-0.8B. Use the model's documented isolated Windows dependency profile and GGUF CPU runtime."
+            if sys.platform == "win32"
+            else "Additional arguments are forwarded to vllm serve."
+        ),
+    )
+    arguments = sys.argv[1:]
+    if next((arg for arg in arguments if not arg.startswith("-")), None) == "serve":
+        _add_serve_arguments(serve)
+    if sys.platform in ("darwin", "win32"):
+        arguments = [
+            "--help" if value.startswith("--help=") else value for value in arguments
+        ]
     args, extra = parser.parse_known_args(arguments)
+    if args.command in {"doctor", "eval"}:
+        parser.error(f"{args.command} must be the first argument")
     if args.command == "export-kev":
         import tempfile
 
