@@ -619,6 +619,16 @@ The command downloads and prepares the model, then starts the server at `http://
 curl -f http://127.0.0.1:8795/health
 ```
 
+## Accuracy evaluation (`vllm-jev eval`)
+
+With the server running, this command evaluates eight text decisions from the JevBench test split.
+
+```bash
+vllm-jev eval --url http://127.0.0.1:8795 --dataset jev-bench --subset arc_challenge --limit 8
+```
+
+See the [evaluation guide](eval.md) for local datasets, offline replay, endpoint comparisons, and CI quality gates.
+
 ## Supported models
 
 Input support depends on the model. Platform entries distinguish CUDA and Ascend on Linux.
