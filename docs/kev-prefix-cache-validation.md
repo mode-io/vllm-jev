@@ -16,7 +16,7 @@ The full local suite passed **1,576 tests with 24 skips**. It includes token-sta
 
 Eleven additional regression cases fail against the original PR and pass with this integration. They cover legacy pooling API compatibility, the Ascend and protocol capability gates, unexpected uncached truncation, and invalid numerical outputs in the A/B checker. In particular, NaN drift must not pass simply because `NaN > tolerance` is false. Probability vectors must be finite, in range and normalized; a reported cache hit must have a positive, finite counter increment.
 
-All eight GPUs on the available Tencent server were occupied when checked. No existing process was interrupted and no new GPU service was launched. Independent real-weight cache A/B validation remains outstanding for this integration. The previous Kev-4B/27B CUDA acceptance in [the native validation report](kev-native-validation.md) predates this cache change and is not cache-validation evidence.
+Independent real-weight cache A/B validation remains outstanding for this integration. The previous Kev-4B/27B CUDA acceptance in [the native validation report](kev-native-validation.md) predates this cache change and is not cache-validation evidence.
 
 ## Contributor measurements
 

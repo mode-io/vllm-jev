@@ -20,4 +20,4 @@ New regression cases are also run against the original PR to demonstrate that th
 
 The contributor reports real-weight H200 runs for 0.8B, 2B and 4B in PR #12. The guide preserves those measurements with attribution, including probability differences, selected-answer differences and box IoU. They are not independent results from this integration. The contributor did not run 9B/27B GPU acceptance, concurrency, near-limit inputs or throughput tests.
 
-At the server check for this integration, all eight available Tencent GPUs were occupied. No existing job was interrupted and no GPU service was started. Independent real-weight acceptance and pressure testing remain outstanding, including the effect of these integration repairs. Neither this local suite nor the contributor's drawn-image comparisons establish production reliability or decision accuracy.
+Independent real-weight acceptance and pressure testing remain outstanding, including the effect of these integration repairs. Neither this local suite nor the contributor's drawn-image comparisons establish production reliability or decision accuracy.
