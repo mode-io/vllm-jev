@@ -93,14 +93,16 @@ def replay(path, report_path, *options):
 
 @pytest.mark.parametrize(
     ("left", "right"),
-    combinations(
-        (
-            "--save-predictions",
-            "--save-reference-predictions",
-            "--report",
-            "--markdown-report",
-        ),
-        2,
+    list(
+        combinations(
+            (
+                "--save-predictions",
+                "--save-reference-predictions",
+                "--report",
+                "--markdown-report",
+            ),
+            2,
+        )
     ),
 )
 def test_new_output_names_follow_destination_case_sensitivity(tmp_path, left, right):
@@ -678,6 +680,8 @@ def http_endpoint(eval_offline, monkeypatch):
                 self.send_header("Content-Length", "100")
                 self.end_headers()
                 release.wait(10)
+            elif state == "bad unicode":
+                self.reply(200, rb'{"metadata":{"label":"\ud800"},"answers":{}}')
             elif state == "bad json":
                 self.reply(200, b'{"answers":{},"answers":{}}')
             else:
@@ -1153,3 +1157,53 @@ def test_cli_exit_contract_in_clean_process(
         assert "ECE bins" in result.stderr
     else:
         assert ("| FAIL |" if code == 2 else "| PASS |") in result.stdout
+
+
+def test_invalid_unicode_does_not_break_batch_capture(http_endpoint, tmp_path):
+    from vllm_jev.eval.transport import HttpSystemOneTransport
+
+    url, _ = http_endpoint
+    cases = [sample("ready"), sample("bad unicode"), sample("ready again")]
+    (execution,) = AccuracyEvalRunner(3).run_sides(
+        cases, [(HttpSystemOneTransport(url), WireOptions())]
+    )
+    path = tmp_path / "batch.jsonl"
+    manifest = make_manifest("candidate", {"name": "jsonl"}, execution, SCORING)
+    save_predictions(path, manifest, execution.results)
+    _, rows = load_predictions(path)
+    assert [r["request_status"] for r in rows] == ["ok", "failed", "ok"]
+    assert rows[1]["request_error"]["kind"] == "malformed_response"
+
+
+def test_concurrent_mixed_ab_replay(tmp_path):
+    class Mixed(Answers):
+        def post_systemone(self, payload):
+            if int(payload["state"]) % 10 == 0:
+                return TransportResponse(http_status=503)
+            answers = {"q0": {"type": "noul", "noul": 0.8}}
+            return TransportResponse(body={"answers": answers}, http_status=200)
+
+    count = 500
+    cases = (sample(str(i)) for i in range(count))
+    sides = [(Mixed([]), WireOptions()) for _ in range(2)]
+    executions = AccuracyEvalRunner(16).run_sides(cases, sides)
+    for side, execution in zip(("candidate", "reference"), executions):
+        path = tmp_path / f"{side}.jsonl"
+        dataset = {"name": "jsonl"}
+        manifest = make_manifest(side, dataset, execution, SCORING)
+        save_predictions(path, manifest, execution.results)
+        _, rows = load_predictions(path)
+        assert rows == execution.results
+        assert [r["sample_id"] for r in rows] == [str(i) for i in range(count)]
+        assert (
+            compute_metrics(rows, dataset)["failures"]["question_count"] == count // 10
+        )
+
+
+def test_json_unicode_pairs_and_nested_keys():
+    from vllm_jev.eval.schema import strict_json_loads
+
+    assert strict_json_loads(r'"\ud83d\ude80"') == "🚀"
+    assert strict_json_loads(r'"\\ud800"') == r"\ud800"
+    with pytest.raises(ValueError):
+        strict_json_loads(r'[{"\uD800": 0}]')

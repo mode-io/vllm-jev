@@ -35,13 +35,29 @@ def _finite_float(text):
     return number
 
 
+def _validate_unicode(value):
+    if isinstance(value, str):
+        value.encode("utf-8")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            key.encode("utf-8")
+            _validate_unicode(item)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_unicode(item)
+
+
 def strict_json_loads(data):
-    return json.loads(
+    result = json.loads(
         data,
         object_pairs_hook=_unique_pairs,
         parse_float=_finite_float,
         parse_constant=_finite_float,
     )
+    # Python accepts lone escaped surrogates, which break UTF-8 capture later.
+    if not isinstance(data, str) or "\\ud" in data or "\\uD" in data:
+        _validate_unicode(result)
+    return result
 
 
 def _json(value):
