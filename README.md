@@ -131,6 +131,7 @@ Visit our [documentation](docs/guide.md) to learn more.
 
 - [Installation](docs/guide.md#installation)
 - [Quickstart](docs/guide.md#quickstart)
+- [Accuracy evaluation and endpoint comparison](docs/eval.md)
 - [List of Supported Models](docs/guide.md#supported-models)
 
 ## Supported Models
